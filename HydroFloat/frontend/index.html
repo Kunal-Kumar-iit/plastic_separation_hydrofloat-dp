@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>HydroFloat | Monitoring Dashboard</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #0b1724;
+            color: white;
+            padding: 30px;
+        }
+
+        .container {
+            max-width: 1150px;
+            margin: auto;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 35px;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        header h1 {
+            color: #35d0c5;
+            font-size: 30px;
+        }
+
+        header p {
+            color: #9aafc1;
+            margin-top: 7px;
+        }
+
+        .status {
+            padding: 10px 16px;
+            border-radius: 20px;
+            background: #263746;
+            color: #ffc857;
+            font-size: 13px;
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+        }
+
+        .card {
+            background: #15283a;
+            border: 1px solid #294258;
+            padding: 25px;
+            border-radius: 12px;
+        }
+
+        .card h3 {
+            color: #9aafc1;
+            font-size: 14px;
+            margin-bottom: 20px;
+        }
+
+        .value {
+            font-size: 38px;
+            font-weight: bold;
+            color: #35d0c5;
+        }
+
+        .unit {
+            font-size: 15px;
+            color: #9aafc1;
+        }
+
+        .section {
+            margin-top: 25px;
+        }
+
+        .section-title {
+            color: #35d0c5;
+            margin-bottom: 15px;
+        }
+
+        .chart-card {
+            background: #15283a;
+            border: 1px solid #294258;
+            padding: 25px;
+            border-radius: 12px;
+        }
+
+        canvas {
+            width: 100%;
+            height: 220px;
+        }
+
+        .density-message {
+            color: #ffc857;
+            font-size: 14px;
+            margin-top: 12px;
+        }
+
+        .footer {
+            margin-top: 35px;
+            text-align: center;
+            color: #70889c;
+            font-size: 12px;
+        }
+
+        @media(max-width: 650px) {
+            body {
+                padding: 15px;
+            }
+
+            .cards {
+                grid-template-columns: 1fr;
+            }
+
+            header h1 {
+                font-size: 24px;
+            }
+        }
+    </style>
+
+</head>
+
+<body>
+
+<div class="container">
+
+    <header>
+
+        <div>
+            <h1>HYDROFLOAT</h1>
+            <p>Plastic Separation Through Density Difference</p>
+        </div>
+
+        <div class="status" id="connection">
+            Connecting to Arduino...
+        </div>
+
+    </header>
+
+
+    <!-- SENSOR CARDS -->
+
+    <div class="cards">
+
+        <div class="card">
+
+            <h3>LIVE TDS READING</h3>
+
+            <div class="value">
+                <span id="ppm">--</span>
+                <span class="unit">ppm</span>
+            </div>
+
+        </div>
+
+
+        <div class="card">
+
+            <h3>AVERAGE TDS READING</h3>
+
+            <div class="value">
+                <span id="average">--</span>
+                <span class="unit">ppm</span>
+            </div>
+
+        </div>
+
+
+        <div class="card">
+
+            <h3>LIQUID DENSITY</h3>
+
+            <div class="value">
+                <span id="density">--</span>
+                <span class="unit">g/cm³</span>
+            </div>
+
+            <p class="density-message" id="densityStatus">
+                Calibration required
+            </p>
+
+        </div>
+
+
+        <div class="card">
+
+            <h3>SENSOR CONNECTION</h3>
+
+            <div class="value" id="sensorStatus"
+                 style="font-size:25px;">
+                Waiting
+            </div>
+
+            <p class="unit">Arduino UNO · COM5</p>
+
+        </div>
+
+    </div>
+
+
+    <!-- GRAPH -->
+
+    <div class="section">
+
+        <h2 class="section-title">Live TDS Monitoring</h2>
+
+        <div class="chart-card">
+
+            <canvas id="graph"></canvas>
+
+        </div>
+
+    </div>
+
+
+    <div class="footer">
+        HYDROFLOAT PROJECT | LIVE MONITORING SYSTEM
+    </div>
+
+</div>
+
+
+<script>
+
+    const ppmElement = document.getElementById("ppm");
+    const averageElement = document.getElementById("average");
+
+    const connectionElement =
+        document.getElementById("connection");
+
+    const sensorStatus =
+        document.getElementById("sensorStatus");
+
+    const densityElement =
+        document.getElementById("density");
+
+    const densityStatus =
+        document.getElementById("densityStatus");
+
+
+    // Store recent PPM readings for graph
+
+    let history = [];
+
+    async function updateDashboard() {
+
+        try {
+
+            const response = await fetch("/api/latest");
+
+            if (!response.ok) {
+                throw new Error("API request failed");
+            }
+
+            const data = await response.json();
+
+            ppmElement.innerText =
+                Number(data.ppm).toFixed(1);
+
+            averageElement.innerText =
+                Number(data.average_ppm).toFixed(2);
+
+
+            if (data.connected) {
+
+                connectionElement.innerText =
+                    "● Arduino Connected";
+
+                connectionElement.style.color =
+                    "#35d0c5";
+
+                sensorStatus.innerText = "ONLINE";
+
+                sensorStatus.style.color = "#35d0c5";
+
+                history.push(data.ppm);
+
+                if (history.length > 30) {
+                    history.shift();
+                }
+
+            } else {
+
+                connectionElement.innerText =
+                    "● Arduino Disconnected";
+
+                connectionElement.style.color =
+                    "#ff7070";
+
+                sensorStatus.innerText = "OFFLINE";
+
+                sensorStatus.style.color = "#ff7070";
+
+            }
+
+            drawGraph();
+
+        }
+
+        catch(error) {
+
+            connectionElement.innerText =
+                "● Backend Disconnected";
+
+            sensorStatus.innerText = "OFFLINE";
+
+        }
+
+    }
+
+
+    // Draw graph using HTML Canvas
+
+    function drawGraph() {
+
+        const canvas = document.getElementById("graph");
+
+        const ctx = canvas.getContext("2d");
+
+        const width = canvas.width =
+            canvas.clientWidth * devicePixelRatio;
+
+        const height = canvas.height =
+            canvas.clientHeight * devicePixelRatio;
+
+        ctx.clearRect(0, 0, width, height);
+
+        if (history.length < 2) return;
+
+        const min = Math.min(...history) - 2;
+        const max = Math.max(...history) + 2;
+
+        const range = Math.max(max - min, 1);
+
+        const padding = 35 * devicePixelRatio;
+
+        ctx.strokeStyle = "#294258";
+        ctx.lineWidth = devicePixelRatio;
+
+        for (let i = 0; i < 5; i++) {
+
+            const y = padding +
+                (height - 2 * padding) * i / 4;
+
+            ctx.beginPath();
+            ctx.moveTo(padding, y);
+            ctx.lineTo(width - padding, y);
+            ctx.stroke();
+
+        }
+
+        ctx.strokeStyle = "#35d0c5";
+        ctx.lineWidth = 3 * devicePixelRatio;
+
+        ctx.beginPath();
+
+        history.forEach((value, index) => {
+
+            const x = padding +
+                index * (width - 2 * padding) /
+                (history.length - 1);
+
+            const y = height - padding -
+                ((value - min) / range) *
+                (height - 2 * padding);
+
+            if (index === 0) {
+                ctx.moveTo(x, y);
+            } else {
+                ctx.lineTo(x, y);
+            }
+
+        });
+
+        ctx.stroke();
+
+    }
+
+
+    // Refresh every second
+
+    setInterval(updateDashboard, 1000);
+
+    updateDashboard();
+
+</script>
+
+</body>
+</html>
+
+
+now, change them and give me another code for these
+
+arduino code
+
+
+#include <EEPROM.h>
+#include "GravityTDS.h"
+// #include "GravityGVU"
+#define TdsSensorPin A1
+
+GravityTDS gravityTds;
+
+float temperature = 25;
+float tdsValue = 0;
+
+void setup()
+{
+    Serial.begin(115200);
+
+    gravityTds.setPin(TdsSensorPin);
+    gravityTds.setAref(5.0);       // Reference voltage: 5V
+    gravityTds.setAdcRange(1024);  // 10-bit ADC for Arduino UNO
+    gravityTds.begin();             // Initialize TDS sensor
+}
+
+void loop()
+{
+    // temperature = readTemperature();
+    // Add a temperature sensor if available.
+
+    gravityTds.setTemperature(temperature);
+    gravityTds.update();            // Sample and calculate
+
+    tdsValue = gravityTds.getTdsValue();
+
+    Serial.println(tdsValue, 1);
+    // Serial.println(" ppm");
+
+    delay(1000);
+}
+
+
+
+serial.py
+
+
+import serial
+import time
+
+# Arduino connection settings
+PORT = "COM5"
+BAUD_RATE = 115200
+
+try:
+    arduino = serial.Serial(
+        PORT,
+        BAUD_RATE,
+        timeout=2
+    )
+
+    time.sleep(2)
+
+    print("Arduino connected successfully!")
+    print("Receiving TDS readings...\n")
+
+    while True:
+
+        line = arduino.readline().decode(
+            "utf-8",
+            errors="ignore"
+        ).strip()
+
+        if line:
+
+            try:
+                ppm = float(line)
+
+                print(f"TDS Value: {ppm:.1f} ppm")
+
+            except ValueError:
+                print("Invalid data:", line)
+
+except serial.SerialException as e:
+    print("Serial connection error:", e)
+
+except KeyboardInterrupt:
+    print("\nProgram stopped.")
+
+finally:
+    if 'arduino' in locals() and arduino.is_open:
+        arduino.close()
+        print("Arduino disconnected.")
